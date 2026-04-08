@@ -1,0 +1,12 @@
+-- Optional manual migration for upgrading an older single-tenant database.
+-- Back up first. Prefer `pnpm --filter @workspace/db push` on a fresh database.
+-- Review each statement; constraints and indexes may need adjustment for your data.
+
+-- Example pattern:
+-- 1) CREATE TABLE tenants, saas_users, saas_sessions, signup_requests (match Drizzle schema)
+-- 2) INSERT one row into tenants (id=1, name, public_base_url)
+-- 3) ALTER TABLE ... ADD COLUMN tenant_id INTEGER REFERENCES tenants(id);
+-- 4) UPDATE ... SET tenant_id = 1;
+-- 5) ALTER TABLE ... ALTER COLUMN tenant_id SET NOT NULL;
+-- 6) CREATE UNIQUE INDEX senders_tenant_email_uidx ON senders (tenant_id, email);
+-- 7) CREATE UNIQUE INDEX leads_tenant_email_uidx ON leads (tenant_id, email);

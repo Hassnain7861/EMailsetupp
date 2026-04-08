@@ -1,0 +1,56 @@
+databases:
+  - name: pulsemail-db
+    plan: free
+    databaseName: bulkmailer
+    user: pulsemail
+
+services:
+  # ── API Server ──────────────────────────────────────────────
+  - type: web
+    name: pulsemail-api
+    runtime: node
+    plan: free
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm run build
+    preDeployCommand: pnpm --filter @workspace/db push
+    startCommand: node --enable-source-maps ./artifacts/api-server/dist/index.mjs
+    healthCheckPath: /api/healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: LOG_LEVEL
+        value: info
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pulsemail-db
+          property: connectionString
+      - key: SAAS_ADMIN_EMAIL
+        sync: false
+      - key: SAAS_ADMIN_PASSWORD
+        sync: false
+      - key: SAAS_DISABLE_DEV_DEFAULTS
+        value: "1"
+      - key: CORS_ORIGIN
+        sync: false
+      - key: APP_PUBLIC_WEB_ORIGIN
+        sync: false
+
+  # ── Frontend (Static Site) ─────────────────────────────────
+  - type: web
+    name: pulsemail-frontend
+    runtime: static
+    plan: free
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm --filter @workspace/campaign-workspace build
+    staticPublishPath: artifacts/campaign-workspace/dist/public
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_ORIGIN
+        sync: false
+      - key: PORT
+        value: "5173"
+      - key: BASE_PATH
+        value: /
