@@ -6,6 +6,19 @@ import {
   seedPlatformAdmin,
 } from "./seed";
 
+// In production, require explicit admin credentials (no dev defaults)
+if (process.env.NODE_ENV === "production") {
+  const missingAdminCreds =
+    !process.env.SAAS_ADMIN_EMAIL?.trim() || !process.env.SAAS_ADMIN_PASSWORD?.trim();
+  const allowDefault = process.env.SAAS_ALLOW_DEFAULT_ADMIN === "1";
+  if (missingAdminCreds && !allowDefault) {
+    throw new Error(
+      "Production requires SAAS_ADMIN_EMAIL and SAAS_ADMIN_PASSWORD to be set. " +
+      "Set SAAS_ALLOW_DEFAULT_ADMIN=1 only if you explicitly accept using dev defaults.",
+    );
+  }
+}
+
 const rawPort = process.env["PORT"];
 
 if (!rawPort) {

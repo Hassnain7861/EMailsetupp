@@ -56,8 +56,14 @@ type UserRow = {
 };
 
 export default function AdminSignups() {
-  const { logout } = useAuth();
+  const { logout, data: authData } = useAuth();
   const [, setLoc] = useLocation();
+
+  // Guard: only platform_admin may access this page
+  if (authData && authData.user.role !== "platform_admin") {
+    setLoc("/dashboard");
+    return null;
+  }
   const [rows, setRows] = useState<SignupRow[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);

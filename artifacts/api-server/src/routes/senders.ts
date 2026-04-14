@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { sendersTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import nodemailer from "nodemailer";
+import { encryptSecret, decryptSecret } from "../lib/crypto";
 
 const router = Router();
 
@@ -62,7 +63,7 @@ router.post("/senders", async (req, res) => {
         tenantId: tid,
         name: String(name).trim(),
         email: String(email).trim(),
-        appPassword: String(appPassword),
+        appPassword: encryptSecret(String(appPassword)),
         dailyLimit,
       })
       .returning();
@@ -107,7 +108,7 @@ router.post("/senders/bulk", async (req, res) => {
             tenantId: tid,
             name: String(name).trim(),
             email: String(email).trim(),
-            appPassword: String(appPassword),
+            appPassword: encryptSecret(String(appPassword)),
             dailyLimit,
           });
         results.push({ email, success: true });
@@ -169,7 +170,7 @@ router.post("/senders/:id/test", async (req, res) => {
 
     const transporter = nodemailer.createTransport({
       service: "gmail",
-      auth: { user: sender.email, pass: sender.appPassword },
+      auth: { user: sender.email, pass: decryptSecret(sender.appPassword) },
     });
 
     await transporter.verify();

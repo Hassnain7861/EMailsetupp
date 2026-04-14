@@ -10,12 +10,13 @@ const basePath = process.env.BASE_PATH || "/";
 /** Match api-server default (Dockerfile PORT=3000). */
 const apiPort = process.env.API_PORT || process.env.VITE_API_PORT || "3000";
 
-export default defineConfig({
+export default defineConfig(async ({ mode }) => ({
   base: basePath,
   plugins: [
     react(),
     tailwindcss(),
-    runtimeErrorOverlay(),
+    // Dev-only: Replit overlay confuses production static deploys (e.g. Render)
+    ...(mode === "development" ? [runtimeErrorOverlay()] : []),
     ...(process.env.NODE_ENV !== "production" &&
     process.env.REPL_ID !== undefined
       ? [
@@ -68,4 +69,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

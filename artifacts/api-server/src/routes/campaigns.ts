@@ -11,6 +11,7 @@ import {
 } from "@workspace/db";
 import { eq, and, sql, count, inArray } from "drizzle-orm";
 import nodemailer from "nodemailer";
+import { decryptSecret } from "../lib/crypto";
 import { v4 as uuidv4 } from "uuid";
 import { requestPublicBaseUrl, resolvePublicBaseUrl } from "../lib/public-url";
 
@@ -24,15 +25,27 @@ function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function personalizeTemplate(
   template: string,
   lead: { name: string; email: string; customFields: Record<string, string> },
 ): string {
   let result = template;
-  result = result.replace(/\{\{name\}\}/gi, lead.name);
-  result = result.replace(/\{\{email\}\}/gi, lead.email);
+  result = result.replace(/\{\{name\}\}/gi, escapeHtml(lead.name));
+  result = result.replace(/\{\{email\}\}/gi, escapeHtml(lead.email));
   for (const [key, value] of Object.entries(lead.customFields)) {
-    result = result.replace(new RegExp(`\\{\\{${escapeRegExp(key)}\\}\\}`, "gi"), value);
+    result = result.replace(
+      new RegExp(`\\{\\{${escapeRegExp(key)}\\}\\}`, "gi"),
+      escapeHtml(String(value ?? "")),
+    );
   }
   return result;
 }
@@ -251,7 +264,7 @@ router.post("/campaigns/:id/send", async (req, res) => {
           try {
             const transporter = nodemailer.createTransport({
               service: "gmail",
-              auth: { user: sender.email, pass: sender.appPassword },
+              auth: { user: sender.email, pass: decryptSecret(sender.appPassword) },
             });
 
             await transporter.sendMail({

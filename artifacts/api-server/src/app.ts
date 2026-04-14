@@ -1,4 +1,4 @@
-import express, { type Express } from "express";
+import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
@@ -32,6 +32,37 @@ app.use(
   }),
 );
 app.use(cookieParser());
+
+/**
+ * CSRF protection via Origin header check.
+ * State-changing requests that include an Origin header must have it match
+ * the CORS allow-list. Tracking webhook endpoints are exempt (no browser session).
+ * SameSite=lax cookies already block most CSRF; this adds defense-in-depth.
+ */
+app.use((req: Request, res: Response, next: NextFunction): void => {
+  const method = req.method.toUpperCase();
+  if (!["POST", "PATCH", "PUT", "DELETE"].includes(method)) {
+    next();
+    return;
+  }
+  // Exempt tracking endpoints — they are called by email clients, not browsers
+  const path = req.path.replace(/^\/api/, "");
+  if (path.startsWith("/track/")) {
+    next();
+    return;
+  }
+  const origin = req.headers.origin as string | undefined;
+  if (!origin) {
+    // No Origin header = server-to-server or same-origin request — allow
+    next();
+    return;
+  }
+  if (!corsAllowed(origin)) {
+    res.status(403).json({ error: "Forbidden: origin not allowed" });
+    return;
+  }
+  next();
+});
 
 app.use(
   pinoHttp({

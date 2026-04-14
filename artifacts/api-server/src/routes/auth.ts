@@ -7,16 +7,21 @@ import {
 } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { hashPassword, verifyPassword } from "../lib/password";
+import { hashSessionToken } from "../middleware/auth";
 import {
   clearSessionCookie,
   createSession,
   loadSessionUser,
   setSessionCookie,
 } from "../middleware/auth";
+import { rateLimitMiddleware } from "../lib/rate-limiter";
 
 const router = Router();
 
-router.post("/auth/signup", async (req, res) => {
+// 10 attempts per IP per 15 minutes for login/signup
+const authRateLimit = rateLimitMiddleware(10, 15 * 60 * 1000, "auth");
+
+router.post("/auth/signup", authRateLimit, async (req, res) => {
   try {
     const { email, password, fullName, companyName } = req.body ?? {};
     if (!email || !password || !fullName || !companyName) {
@@ -65,7 +70,7 @@ router.post("/auth/signup", async (req, res) => {
   }
 });
 
-router.post("/auth/login", async (req, res) => {
+router.post("/auth/login", authRateLimit, async (req, res) => {
   try {
     res.set("Cache-Control", "no-store");
     const { email, password } = req.body ?? {};
@@ -163,10 +168,12 @@ router.get("/auth/activate", async (req, res) => {
       return res.status(400).json({ error: "token query parameter is required" });
     }
 
+    // Tokens are stored as SHA-256 hashes — hash the incoming token before lookup
+    const tokenHash = hashSessionToken(token);
     const [user] = await db
       .select()
       .from(saasUsersTable)
-      .where(eq(saasUsersTable.activationToken, token));
+      .where(eq(saasUsersTable.activationToken, tokenHash));
 
     if (!user || user.role !== "tenant_owner") {
       return res.status(400).json({ error: "Invalid or expired activation link" });

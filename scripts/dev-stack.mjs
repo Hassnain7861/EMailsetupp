@@ -6,12 +6,16 @@
  *   set DATABASE_URL=postgresql://user:pass@localhost:5432/db && pnpm dev
  * PowerShell:
  *   $env:DATABASE_URL="postgresql://..."; pnpm dev
+ * API port: API_STACK_PORT or PORT (default 3000). UI port: WEB_PORT or VITE_DEV_PORT (default 5173).
  */
 import { spawn, execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { loadDotEnv } from "./load-dotenv.mjs";
 
 const root = path.resolve(fileURLToPath(import.meta.url), "..", "..");
+
+loadDotEnv(root);
 
 if (!process.env.DATABASE_URL?.trim()) {
   console.error(
@@ -21,8 +25,9 @@ if (!process.env.DATABASE_URL?.trim()) {
   process.exit(1);
 }
 
-const apiPort = process.env.API_STACK_PORT || "3000";
-const webPort = process.env.PORT || "5173";
+const apiPort = process.env.API_STACK_PORT || process.env.PORT || "3000";
+// Do not use `PORT` from `.env` for Vite — it usually matches the API and would collide.
+const webPort = process.env.WEB_PORT || process.env.VITE_DEV_PORT || "5173";
 
 const shared = {
   ...process.env,

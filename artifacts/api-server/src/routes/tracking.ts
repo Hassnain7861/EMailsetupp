@@ -2,6 +2,8 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { trackingEventsTable, leadsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
+import { checkRateLimit } from "../lib/rate-limiter";
+
 const router = Router();
 
 const TRACKING_PIXEL = Buffer.from(
@@ -9,9 +11,43 @@ const TRACKING_PIXEL = Buffer.from(
   "base64",
 );
 
+/** Allow at most 5 open-tracking hits per trackingId per hour (bot/spam guard). */
+const OPEN_LIMIT = 5;
+const OPEN_WINDOW_MS = 60 * 60 * 1000;
+
+/** Allow at most 20 click-tracking hits per trackingId per hour. */
+const CLICK_LIMIT = 20;
+const CLICK_WINDOW_MS = 60 * 60 * 1000;
+
+/** Validate that a URL is safe to redirect to (http/https only). */
+function isSafeUrl(raw: unknown): raw is string {
+  if (!raw || typeof raw !== "string") return false;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 router.get("/track/open/:trackingId", async (req, res) => {
+  const sendPixel = () => {
+    res.set({
+      "Content-Type": "image/gif",
+      "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+      Pragma: "no-cache",
+      Expires: "0",
+    });
+    res.send(TRACKING_PIXEL);
+  };
+
   try {
     const { trackingId } = req.params;
+
+    // Rate-limit per trackingId to prevent event spam
+    if (!checkRateLimit(`open:${trackingId}`, OPEN_LIMIT, OPEN_WINDOW_MS)) {
+      return sendPixel();
+    }
 
     const [event] = await db
       .select()
@@ -53,13 +89,7 @@ router.get("/track/open/:trackingId", async (req, res) => {
       }
     }
 
-    res.set({
-      "Content-Type": "image/gif",
-      "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
-      Pragma: "no-cache",
-      Expires: "0",
-    });
-    res.send(TRACKING_PIXEL);
+    sendPixel();
   } catch (err) {
     req.log?.error?.({ err }, "Tracking pixel error");
     res.set("Content-Type", "image/gif");
@@ -71,6 +101,18 @@ router.get("/track/click/:trackingId", async (req, res) => {
   try {
     const { trackingId } = req.params;
     const { url } = req.query;
+
+    // Validate redirect URL before doing anything else — prevents open redirect
+    if (!isSafeUrl(url)) {
+      res.status(400).send("Invalid or missing URL");
+      return;
+    }
+
+    // Rate-limit per trackingId
+    if (!checkRateLimit(`click:${trackingId}`, CLICK_LIMIT, CLICK_WINDOW_MS)) {
+      res.redirect(url);
+      return;
+    }
 
     const [event] = await db
       .select()
@@ -99,18 +141,14 @@ router.get("/track/click/:trackingId", async (req, res) => {
         .where(and(eq(leadsTable.id, event.leadId), eq(leadsTable.tenantId, event.tenantId)));
     }
 
-    if (url && typeof url === "string") {
-      res.redirect(url);
-    } else {
-      res.status(400).send("Missing URL");
-    }
+    res.redirect(url);
   } catch (err) {
     req.log?.error?.({ err }, "Click tracking error");
     const { url } = req.query;
-    if (url && typeof url === "string") {
+    if (isSafeUrl(url)) {
       res.redirect(url);
     } else {
-      res.status(400).send("Missing URL");
+      res.status(400).send("Invalid or missing URL");
     }
   }
 });

@@ -35,6 +35,8 @@ services:
         sync: false
       - key: APP_PUBLIC_WEB_ORIGIN
         sync: false
+      - key: APP_PASSWORD_KEY
+        sync: false
 
   # ── Frontend (Static Site) ─────────────────────────────────
   - type: web

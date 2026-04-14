@@ -9,7 +9,7 @@ import { eq, and, desc } from "drizzle-orm";
 import { hashPassword } from "../lib/password";
 import { randomToken } from "../lib/password";
 import { normalizePublicBaseUrl, requestPublicBaseUrl } from "../lib/public-url";
-import { requirePlatformAdmin } from "../middleware/auth";
+import { requirePlatformAdmin, hashSessionToken } from "../middleware/auth";
 
 const router = Router();
 
@@ -50,7 +50,8 @@ router.post("/admin/signups/:id/approve", requirePlatformAdmin, async (req, res)
       });
     }
 
-    const activationToken = randomToken(24);
+    const activationTokenRaw = randomToken(24);
+    const activationToken = hashSessionToken(activationTokenRaw); // store hash, send raw in URL
     const activationExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
     const [tenant] = await db
@@ -84,9 +85,9 @@ router.post("/admin/signups/:id/approve", requirePlatformAdmin, async (req, res)
     const appOrigin =
       process.env.APP_PUBLIC_WEB_ORIGIN?.replace(/\/+$/, "") ||
       "http://localhost:5173";
-    const activationUrl = `${appOrigin}${process.env.BASE_PATH === "/" ? "" : process.env.BASE_PATH || ""}/activate?token=${activationToken}`;
+    const activationUrl = `${appOrigin}${process.env.BASE_PATH === "/" ? "" : process.env.BASE_PATH || ""}/activate?token=${activationTokenRaw}`;
 
-    const apiActivate = `${publicBase}/api/auth/activate?token=${activationToken}`;
+    const apiActivate = `${publicBase}/api/auth/activate?token=${activationTokenRaw}`;
 
     res.json({
       message: "Tenant created. User must open the activation link to enable login.",
@@ -190,7 +191,8 @@ router.post("/admin/users", requirePlatformAdmin, async (req, res) => {
       });
     }
 
-    const activationToken = randomToken(24);
+    const activationTokenRaw = randomToken(24);
+    const activationToken = hashSessionToken(activationTokenRaw); // store hash, send raw in URL
     const activationExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
     const [tenant] = await db
@@ -216,7 +218,7 @@ router.post("/admin/users", requirePlatformAdmin, async (req, res) => {
     const appOrigin =
       process.env.APP_PUBLIC_WEB_ORIGIN?.replace(/\/+$/, "") ||
       "http://localhost:5173";
-    const activationUrl = `${appOrigin}${process.env.BASE_PATH === "/" ? "" : process.env.BASE_PATH || ""}/activate?token=${activationToken}`;
+    const activationUrl = `${appOrigin}${process.env.BASE_PATH === "/" ? "" : process.env.BASE_PATH || ""}/activate?token=${activationTokenRaw}`;
 
     res.status(201).json({
       message: "User registered. Share the activation link to enable login.",

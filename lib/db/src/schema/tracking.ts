@@ -1,21 +1,29 @@
-import { pgTable, serial, text, integer, timestamp, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, jsonb, index } from "drizzle-orm/pg-core";
 import { tenantsTable } from "./tenants";
 
 export const trackingEventTypeEnum = ["sent", "opened", "clicked"] as const;
 export type TrackingEventType = typeof trackingEventTypeEnum[number];
 
-export const trackingEventsTable = pgTable("tracking_events", {
-  id: serial("id").primaryKey(),
-  tenantId: integer("tenant_id")
-    .notNull()
-    .references(() => tenantsTable.id),
-  trackingId: text("tracking_id").notNull().unique(),
-  type: text("type").$type<TrackingEventType>().notNull(),
-  leadId: integer("lead_id").notNull(),
-  campaignId: integer("campaign_id").notNull(),
-  metadata: jsonb("metadata").$type<Record<string, string>>(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const trackingEventsTable = pgTable(
+  "tracking_events",
+  {
+    id: serial("id").primaryKey(),
+    tenantId: integer("tenant_id")
+      .notNull()
+      .references(() => tenantsTable.id),
+    trackingId: text("tracking_id").notNull().unique(),
+    type: text("type").$type<TrackingEventType>().notNull(),
+    leadId: integer("lead_id").notNull(),
+    campaignId: integer("campaign_id").notNull(),
+    metadata: jsonb("metadata").$type<Record<string, string>>(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("tracking_events_tenant_type_idx").on(t.tenantId, t.type),
+    index("tracking_events_campaign_idx").on(t.campaignId),
+    index("tracking_events_lead_idx").on(t.leadId),
+  ],
+);
 
 export const sendLogsTable = pgTable("send_logs", {
   id: serial("id").primaryKey(),
